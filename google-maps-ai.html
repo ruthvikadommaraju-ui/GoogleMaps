@@ -1,0 +1,1406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Google Maps AI — Intelligent Travel Planner & Road Trip System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --primary: #1a73e8;
+      --primary-dark: #1557b0;
+      --emerald: #0f9d58;
+      --amber: #f59e0b;
+    }
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    #mapContainer {
+      height: 440px;
+      width: 100%;
+      border-radius: 0.9rem;
+      overflow: hidden;
+      position: relative;
+      background: #e2e8f0;
+    }
+    #leafletMap, #googleMap, #svgMapFallback {
+      height: 100%;
+      width: 100%;
+    }
+    .custom-marker {
+      background: #1a73e8;
+      color: #ffffff;
+      border: 2.5px solid #ffffff;
+      border-radius: 9999px;
+      font-weight: 700;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.35);
+    }
+    .custom-marker.start { background: #0f9d58; }
+    .custom-marker.end { background: #dc2626; }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(10px);
+    }
+    .tab-active {
+      background: #1a73e8;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(26, 115, 232, 0.3);
+    }
+    .chat-scroll::-webkit-scrollbar { width: 6px; }
+    .chat-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    @media print {
+      .no-print { display: none !important; }
+      #mapContainer { height: 320px; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ===================== AUTH / LOGIN PAGE ===================== -->
+  <section id="authView" class="min-h-screen flex items-center justify-center p-4 sm:p-8 bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900">
+    <div class="w-full max-w-5xl grid md:grid-cols-12 rounded-3xl overflow-hidden shadow-2xl border border-white/10 bg-white">
+      <!-- Left Hero / Project Overview Panel -->
+      <div class="md:col-span-6 p-8 sm:p-10 bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 text-white flex flex-col justify-between">
+        <div>
+          <div class="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold tracking-wide mb-6">
+            <span class="h-2 w-2 rounded-full bg-amber-300 animate-pulse"></span>
+            <span id="authModeBadge">DEMO MODE READY • NO API KEYS NEEDED</span>
+          </div>
+          <h1 class="text-3xl sm:text-4xl font-extrabold leading-tight">
+            Google Maps AI
+          </h1>
+          <p class="mt-2 text-blue-100 text-sm sm:text-base font-medium">
+            An Intelligent Agent-Based Travel Planning &amp; Road Trip Recommendation System
+          </p>
+          <p class="mt-4 text-xs sm:text-sm text-blue-100/90 leading-relaxed">
+            Plan personalized Indian road trips in natural language using Google ADK &amp; Google Maps MCP architecture, interactive route maps, INR budget optimization, conversational itinerary refinement, and secure trip management.
+          </p>
+
+          <div class="mt-7 grid grid-cols-2 gap-3 text-xs">
+            <div class="rounded-xl bg-white/10 p-3 border border-white/10">
+              <div class="font-bold text-white">AI Route Agent</div>
+              <div class="text-blue-100/80 mt-0.5">NL prompts → day-by-day plans</div>
+            </div>
+            <div class="rounded-xl bg-white/10 p-3 border border-white/10">
+              <div class="font-bold text-white">Interactive Maps</div>
+              <div class="text-blue-100/80 mt-0.5">Google Maps + Demo fallback</div>
+            </div>
+            <div class="rounded-xl bg-white/10 p-3 border border-white/10">
+              <div class="font-bold text-white">Secure Auth &amp; DB</div>
+              <div class="text-blue-100/80 mt-0.5">JWT + PostgreSQL / SQLite</div>
+            </div>
+            <div class="rounded-xl bg-white/10 p-3 border border-white/10">
+              <div class="font-bold text-white">Chat Refinement</div>
+              <div class="text-blue-100/80 mt-0.5">Edit stops &amp; ₹ budget live</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-8 pt-5 border-t border-white/15 flex items-center justify-between text-xs text-blue-100/90">
+          <span>Default Region: <strong>India (INR ₹)</strong></span>
+          <span id="authApiStatus" class="inline-flex items-center gap-1.5">
+            <span class="h-2 w-2 rounded-full bg-amber-300"></span> Checking backend...
+          </span>
+        </div>
+      </div>
+
+      <!-- Right Form Panel -->
+      <div class="md:col-span-6 p-8 sm:p-10 flex flex-col justify-center bg-white">
+        <div class="flex rounded-xl bg-slate-100 p-1 mb-6">
+          <button id="tabLogin" type="button" onclick="switchAuthTab('login')" class="flex-1 py-2 rounded-lg text-sm font-semibold transition tab-active">
+            Sign In
+          </button>
+          <button id="tabRegister" type="button" onclick="switchAuthTab('register')" class="flex-1 py-2 rounded-lg text-sm font-semibold text-slate-600 transition">
+            Create Account
+          </button>
+        </div>
+
+        <div id="authError" class="hidden mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700"></div>
+        <div id="authSuccess" class="hidden mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700"></div>
+
+        <!-- Login Form -->
+        <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">Email Address</label>
+            <input id="loginEmail" type="email" required placeholder="demo@googlemapsai.in"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">Password</label>
+            <div class="relative">
+              <input id="loginPassword" type="password" required placeholder="Enter password"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-16 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
+              <button type="button" onclick="togglePass('loginPassword', this)"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-blue-600 hover:underline">Show</button>
+            </div>
+          </div>
+          <button type="submit" id="loginBtn"
+            class="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 text-sm shadow-sm transition cursor-pointer">
+            Sign In &amp; Open Trip Planner
+          </button>
+        </form>
+
+        <!-- Register Form -->
+        <form id="registerForm" onsubmit="handleRegister(event)" class="space-y-4 hidden">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">Full Name</label>
+            <input id="regName" type="text" required minlength="2" placeholder="Aarav Sharma"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">Email Address</label>
+            <input id="regEmail" type="email" required placeholder="you@example.com"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">Password (min 6 chars)</label>
+            <input id="regPassword" type="password" required minlength="6" placeholder="Create a strong password"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
+          </div>
+          <button type="submit" id="registerBtn"
+            class="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 text-sm shadow-sm transition cursor-pointer">
+            Create Account &amp; Start Planning
+          </button>
+        </form>
+
+        <!-- One-Click Demo Login -->
+        <div class="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <div class="flex items-start justify-between gap-3">
+            <div class="text-xs text-amber-900">
+              <div class="font-bold text-amber-950">Instant Demo Account</div>
+              <div class="mt-1">Email: <code class="bg-amber-100 px-1 rounded">demo@googlemapsai.in</code></div>
+              <div>Password: <code class="bg-amber-100 px-1 rounded">DemoPass@123</code></div>
+            </div>
+            <button type="button" onclick="quickDemoLogin()"
+              class="shrink-0 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-3.5 py-2 transition cursor-pointer shadow-xs">
+              1-Click Demo
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== MAIN APPLICATION ===================== -->
+  <div id="appView" class="hidden min-h-screen flex flex-col">
+    <!-- Top Bar -->
+    <header class="no-print sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center font-black shadow-sm">G</div>
+          <div class="min-w-0">
+            <div class="font-bold text-slate-900 text-sm sm:text-base truncate">Google Maps AI</div>
+            <div class="text-[11px] text-slate-500 truncate">Agent-Based Road Trip Planner • India (₹)</div>
+          </div>
+        </div>
+
+        <nav class="hidden lg:flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+          <button type="button" data-nav="planner" onclick="showTab('planner')" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition tab-active">Planner &amp; Map</button>
+          <button type="button" data-nav="trips" onclick="showTab('trips')" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">Saved Trips</button>
+          <button type="button" data-nav="favorites" onclick="showTab('favorites')" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">Favorites</button>
+          <button type="button" data-nav="preferences" onclick="showTab('preferences')" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">Preferences</button>
+          <button type="button" data-nav="objectives" onclick="showTab('objectives')" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">Architecture &amp; Objectives</button>
+        </nav>
+
+        <div class="flex items-center gap-2">
+          <span id="modeBadge" class="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 px-2.5 py-1 text-[11px] font-bold">
+            ● DEMO MODE
+          </span>
+          <button type="button" onclick="openMapKeyModal()" class="rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+            Map Key
+          </button>
+          <div class="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-200">
+            <span id="userGreeting" class="text-xs font-semibold text-slate-700 max-w-[120px] truncate">Traveler</span>
+            <button type="button" onclick="handleLogout()" class="rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 text-xs font-semibold cursor-pointer">Logout</button>
+          </div>
+          <button type="button" onclick="handleLogout()" class="sm:hidden rounded-lg bg-slate-900 text-white px-2.5 py-1.5 text-xs font-semibold">Exit</button>
+        </div>
+      </div>
+
+      <!-- Mobile Tab Bar -->
+      <div class="lg:hidden border-t border-slate-100 px-3 py-2 flex gap-1.5 overflow-x-auto bg-slate-50">
+        <button type="button" data-nav="planner" onclick="showTab('planner')" class="nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold tab-active">Planner</button>
+        <button type="button" data-nav="trips" onclick="showTab('trips')" class="nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600">Trips</button>
+        <button type="button" data-nav="favorites" onclick="showTab('favorites')" class="nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600">Favorites</button>
+        <button type="button" data-nav="preferences" onclick="showTab('preferences')" class="nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600">Prefs</button>
+        <button type="button" data-nav="objectives" onclick="showTab('objectives')" class="nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600">Objectives</button>
+      </div>
+    </header>
+
+    <!-- Transparent Demo / Backend Status Banner -->
+    <div id="statusBanner" class="no-print bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-950">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <span id="statusBannerText"><strong>DEMO MODE:</strong> Curated sample Indian road trips &amp; coordinates are active (no Google API keys required). Click <strong>Map Key</strong> to load the live Google Maps JS API.</span>
+        <span id="dbBadge" class="font-semibold text-amber-900">Backend: Checking...</span>
+      </div>
+    </div>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+      <!-- Toast Alert -->
+      <div id="toast" class="hidden fixed bottom-5 right-5 z-50 rounded-xl bg-slate-900 text-white px-4 py-3 text-xs font-semibold shadow-xl max-w-sm"></div>
+
+      <!-- ===== TAB 1: PLANNER & INTERACTIVE MAP ===== -->
+      <section id="tab-planner" class="tab-panel grid lg:grid-cols-12 gap-6">
+        <!-- Left Column: AI Prompt + Structured Form + Conversational Chat -->
+        <div class="lg:col-span-4 space-y-5 no-print">
+          <!-- Trip Request Card -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+            <h2 class="text-sm font-bold text-slate-900 mb-1">Plan a Road Trip with AI</h2>
+            <p class="text-xs text-slate-500 mb-3">Describe your trip in plain English or fill the route inputs below.</p>
+
+            <textarea id="nlPrompt" rows="2" placeholder="e.g. Plan a 2-day road trip from Tirupati to Bengaluru under ₹6500 with temples and coffee"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none resize-none"></textarea>
+
+            <div class="grid grid-cols-2 gap-2.5 mt-3">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Origin</label>
+                <input id="inputOrigin" type="text" value="Tirupati, Andhra Pradesh" list="indianCities"
+                  class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs outline-none focus:border-blue-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Destination</label>
+                <input id="inputDest" type="text" value="Bengaluru, Karnataka" list="indianCities"
+                  class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs outline-none focus:border-blue-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Days</label>
+                <input id="inputDays" type="number" min="1" max="10" value="2"
+                  class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs outline-none focus:border-blue-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Budget (₹ INR)</label>
+                <input id="inputBudget" type="number" min="1000" max="500000" step="500" value="6500"
+                  class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs outline-none focus:border-blue-500" />
+              </div>
+            </div>
+
+            <datalist id="indianCities">
+              <option value="Tirupati, Andhra Pradesh"></option>
+              <option value="Bengaluru, Karnataka"></option>
+              <option value="Mysuru, Karnataka"></option>
+              <option value="Madikeri (Coorg), Karnataka"></option>
+              <option value="Hyderabad, Telangana"></option>
+              <option value="Panaji, Goa"></option>
+              <option value="Chennai, Tamil Nadu"></option>
+              <option value="Puducherry, India"></option>
+              <option value="Mumbai, Maharashtra"></option>
+              <option value="Pune, Maharashtra"></option>
+              <option value="New Delhi, Delhi"></option>
+              <option value="Agra, Uttar Pradesh"></option>
+              <option value="Jaipur, Rajasthan"></option>
+              <option value="Kochi, Kerala"></option>
+              <option value="Munnar, Kerala"></option>
+              <option value="Visakhapatnam, Andhra Pradesh"></option>
+            </datalist>
+
+            <div class="mt-3">
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1.5">Interests</label>
+              <div class="flex flex-wrap gap-1.5" id="interestChips">
+                <label class="cursor-pointer"><input type="checkbox" value="temples" checked class="sr-only peer" /><span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-medium border border-slate-200 bg-slate-50 text-slate-600 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">Temples</span></label>
+                <label class="cursor-pointer"><input type="checkbox" value="food" checked class="sr-only peer" /><span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-medium border border-slate-200 bg-slate-50 text-slate-600 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">Food</span></label>
+                <label class="cursor-pointer"><input type="checkbox" value="coffee" checked class="sr-only peer" /><span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-medium border border-slate-200 bg-slate-50 text-slate-600 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">Coffee</span></label>
+                <label class="cursor-pointer"><input type="checkbox" value="heritage" class="sr-only peer" /><span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-medium border border-slate-200 bg-slate-50 text-slate-600 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">Heritage</span></label>
+                <label class="cursor-pointer"><input type="checkbox" value="scenic" class="sr-only peer" /><span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-medium border border-slate-200 bg-slate-50 text-slate-600 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">Scenic</span></label>
+                <label class="cursor-pointer"><input type="checkbox" value="beach" class="sr-only peer" /><span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-medium border border-slate-200 bg-slate-50 text-slate-600 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">Beach</span></label>
+              </div>
+            </div>
+
+            <button type="button" onclick="generateTrip()" id="generateBtn"
+              class="mt-4 w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 text-xs shadow-sm transition cursor-pointer">
+              Generate AI Road Trip Itinerary
+            </button>
+
+            <div class="mt-4 pt-3 border-t border-slate-100">
+              <div class="text-[11px] font-semibold text-slate-500 mb-2">Quick Route Presets</div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="applyPreset('Tirupati, Andhra Pradesh','Bengaluru, Karnataka',2,6500)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-[11px] font-medium transition cursor-pointer">Tirupati → Bengaluru</button>
+                <button type="button" onclick="applyPreset('Bengaluru, Karnataka','Mysuru, Karnataka',2,5500)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-[11px] font-medium transition cursor-pointer">Bengaluru → Mysuru</button>
+                <button type="button" onclick="applyPreset('Bengaluru, Karnataka','Madikeri (Coorg), Karnataka',3,9500)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-[11px] font-medium transition cursor-pointer">Bengaluru → Coorg</button>
+                <button type="button" onclick="applyPreset('Hyderabad, Telangana','Panaji, Goa',4,16000)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-[11px] font-medium transition cursor-pointer">Hyderabad → Goa</button>
+                <button type="button" onclick="applyPreset('Chennai, Tamil Nadu','Puducherry, India',2,6000)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-[11px] font-medium transition cursor-pointer">Chennai → Puducherry</button>
+                <button type="button" onclick="applyPreset('Mumbai, Maharashtra','Pune, Maharashtra',2,6000)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-[11px] font-medium transition cursor-pointer">Mumbai → Pune</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Conversational AI Refinement Chat -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col h-[370px]">
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-sm font-bold text-slate-900">Conversational Refinement</h2>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">AI Chat</span>
+            </div>
+            <div id="chatMessages" class="chat-scroll flex-1 overflow-y-auto space-y-2.5 pr-1 mb-3 text-xs">
+              <div class="rounded-xl bg-slate-100 p-3 text-slate-700">
+                Hi! Generate any route, then ask me to refine it — e.g. <em>"Add a vegetarian lunch stop"</em>, <em>"Add sunset viewpoint"</em>, <em>"Make it 3 days"</em>, or <em>"Reduce budget to ₹5000"</em>.
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1 mb-2">
+              <button type="button" onclick="sendRefinement('Add a vegetarian lunch stop')" class="text-[10px] px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer">+ Veg Lunch</button>
+              <button type="button" onclick="sendRefinement('Add a coffee stop')" class="text-[10px] px-2 py-1 rounded-md bg-amber-50 text-amber-800 hover:bg-amber-100 cursor-pointer">+ Coffee</button>
+              <button type="button" onclick="sendRefinement('Add sunset viewpoint')" class="text-[10px] px-2 py-1 rounded-md bg-orange-50 text-orange-700 hover:bg-orange-100 cursor-pointer">+ Sunset</button>
+              <button type="button" onclick="sendRefinement('Make it 3 days')" class="text-[10px] px-2 py-1 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 cursor-pointer">3 Days</button>
+            </div>
+            <form onsubmit="handleChatSubmit(event)" class="flex gap-2">
+              <input id="chatInput" type="text" placeholder="Refine itinerary..." class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-500" />
+              <button type="submit" class="rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 text-xs font-semibold cursor-pointer">Send</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Right Column: Interactive Route Map + Summary + Day-by-Day Itinerary -->
+        <div class="lg:col-span-8 space-y-5">
+          <!-- Map Card -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div>
+                <h2 id="routeTitle" class="text-base sm:text-lg font-extrabold text-slate-900">Tirupati to Bengaluru Road Trip</h2>
+                <p id="routeSubtitle" class="text-xs text-slate-500">Tirupati, Andhra Pradesh → Bengaluru, Karnataka</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 no-print">
+                <span id="mapEngineBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-100">Route Map (Demo Engine)</span>
+                <a id="openGoogleMapsLink" href="#" target="_blank" rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-semibold transition">
+                  Open in Google Maps ↗
+                </a>
+                <button type="button" onclick="saveCurrentTrip()" class="rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 text-xs font-semibold cursor-pointer transition">
+                  Save Trip
+                </button>
+                <button type="button" onclick="window.print()" class="rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 px-3 py-1.5 text-xs font-semibold cursor-pointer transition">
+                  Print
+                </button>
+              </div>
+            </div>
+
+            <!-- Interactive Map Surface -->
+            <div id="mapContainer">
+              <div id="leafletMap"></div>
+              <div id="googleMap" class="hidden"></div>
+              <div id="svgMapFallback" class="hidden bg-slate-900 text-white flex items-center justify-center p-4"></div>
+            </div>
+
+            <!-- Route Metrics Row -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
+              <div class="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <div class="text-[11px] font-semibold text-slate-500">Distance</div>
+                <div id="statDistance" class="text-lg font-extrabold text-slate-900 mt-0.5">~250 km</div>
+              </div>
+              <div class="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <div class="text-[11px] font-semibold text-slate-500">Drive Time</div>
+                <div id="statHours" class="text-lg font-extrabold text-slate-900 mt-0.5">~5.0 hrs</div>
+              </div>
+              <div class="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <div class="text-[11px] font-semibold text-slate-500">Duration / Stops</div>
+                <div id="statDaysStops" class="text-lg font-extrabold text-slate-900 mt-0.5">2d • 7 stops</div>
+              </div>
+              <div class="rounded-xl bg-emerald-50 border border-emerald-100 p-3">
+                <div class="text-[11px] font-semibold text-emerald-700">Estimated Cost</div>
+                <div id="statCost" class="text-lg font-extrabold text-emerald-800 mt-0.5">₹6,500</div>
+              </div>
+            </div>
+
+            <!-- Budget Breakdown Bar -->
+            <div class="mt-4 pt-3 border-t border-slate-100">
+              <div class="flex items-center justify-between text-[11px] font-semibold text-slate-600 mb-1.5">
+                <span>Estimated Budget Breakdown (INR ₹)</span>
+                <span id="budgetNote">Fuel • Stay • Food • Tolls &amp; Activities</span>
+              </div>
+              <div class="h-2.5 w-full rounded-full overflow-hidden flex bg-slate-100" id="budgetBar"></div>
+              <div class="flex flex-wrap gap-4 mt-2 text-[11px] text-slate-600" id="budgetLegend"></div>
+            </div>
+          </div>
+
+          <!-- Agent Trace (Collapsible) -->
+          <details class="bg-white rounded-2xl border border-slate-200 px-5 py-3 shadow-xs no-print">
+            <summary class="text-xs font-bold text-slate-700 cursor-pointer select-none">
+              View Google ADK &amp; Maps MCP Agent Execution Trace
+            </summary>
+            <div id="agentTrace" class="mt-3 space-y-2 text-xs"></div>
+          </details>
+
+          <!-- Day-by-Day Itinerary -->
+          <div class="space-y-4" id="itineraryList"></div>
+        </div>
+      </section>
+
+      <!-- ===== TAB 2: SAVED TRIPS ===== -->
+      <section id="tab-trips" class="tab-panel hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900">Saved Road Trips</h2>
+            <p class="text-xs text-slate-500">Protected by server-side ownership verification (each user sees only their own trips).</p>
+          </div>
+          <button type="button" onclick="loadSavedTrips()" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 cursor-pointer">Refresh</button>
+        </div>
+        <div id="savedTripsGrid" class="grid md:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- ===== TAB 3: FAVORITE PLACES ===== -->
+      <section id="tab-favorites" class="tab-panel hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900">Favorite Places</h2>
+            <p class="text-xs text-slate-500">Save temples, cafés, forts, and viewpoints directly from any generated itinerary.</p>
+          </div>
+          <button type="button" onclick="loadFavorites()" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 cursor-pointer">Refresh</button>
+        </div>
+        <div id="favoritesGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- ===== TAB 4: PREFERENCES ===== -->
+      <section id="tab-preferences" class="tab-panel hidden max-w-2xl">
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+          <h2 class="text-xl font-extrabold text-slate-900">Traveler Preferences</h2>
+          <p class="text-xs text-slate-500">Used by the AI Travel Agent to personalize every new itinerary automatically.</p>
+          <form onsubmit="savePreferences(event)" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name</label>
+              <input id="prefName" type="text" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+            </div>
+            <div class="grid sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Default Budget (₹)</label>
+                <input id="prefBudget" type="number" min="500" max="500000" step="500" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Travel Pace</label>
+                <select id="prefPace" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 bg-white">
+                  <option value="relaxed">Relaxed</option>
+                  <option value="balanced">Balanced</option>
+                  <option value="packed">Packed</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Dietary Preference</label>
+                <select id="prefDiet" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 bg-white">
+                  <option value="any">Any</option>
+                  <option value="veg">Pure Vegetarian</option>
+                  <option value="non-veg">Non-Vegetarian</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Interests (comma separated)</label>
+              <input id="prefInterests" type="text" placeholder="temples, food, coffee, scenic" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+            </div>
+            <button type="submit" class="rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-2.5 text-sm cursor-pointer">Save Preferences</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ===== TAB 5: ARCHITECTURE & 5 OBJECTIVES ===== -->
+      <section id="tab-objectives" class="tab-panel hidden space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+          <h2 class="text-xl font-extrabold text-slate-900">Problem Statement &amp; System Overview</h2>
+          <p class="mt-2 text-sm text-slate-600 leading-relaxed">
+            Traditional road trip planning requires switching between multiple platforms for destination research, route navigation, dining discovery, budget estimation, and itinerary preparation. <strong>Google Maps AI</strong> centralizes this workflow into one intelligent web application powered by a FastAPI backend, Pydantic validation, PostgreSQL/SQLite persistence, Google ADK &amp; Google Maps MCP agent architecture, Next.js/React frontend, interactive route maps, and a transparent Demo Mode.
+          </p>
+          <div class="mt-5 grid sm:grid-cols-5 gap-2 text-center text-xs">
+            <div class="rounded-xl bg-blue-50 border border-blue-200 p-3 font-bold text-blue-900">1. Frontend UI<div class="font-normal text-[11px] text-blue-700 mt-1">Next.js / HTML + Maps</div></div>
+            <div class="rounded-xl bg-indigo-50 border border-indigo-200 p-3 font-bold text-indigo-900">2. REST API<div class="font-normal text-[11px] text-indigo-700 mt-1">FastAPI + JWT Auth</div></div>
+            <div class="rounded-xl bg-purple-50 border border-purple-200 p-3 font-bold text-purple-900">3. Validation<div class="font-normal text-[11px] text-purple-700 mt-1">Pydantic v2 Schemas</div></div>
+            <div class="rounded-xl bg-amber-50 border border-amber-200 p-3 font-bold text-amber-900">4. AI Agent<div class="font-normal text-[11px] text-amber-700 mt-1">Google ADK + Maps MCP</div></div>
+            <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 font-bold text-emerald-900">5. Database<div class="font-normal text-[11px] text-emerald-700 mt-1">PostgreSQL / SQLite</div></div>
+          </div>
+        </div>
+
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4" id="objectivesGrid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================== GOOGLE MAPS API KEY MODAL ===================== -->
+  <div id="mapKeyModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+      <h3 class="text-base font-extrabold text-slate-900">Configure Google Maps JavaScript API Key</h3>
+      <p class="mt-1 text-xs text-slate-600 leading-relaxed">
+        Paste a browser-restricted Google Maps API key (with <strong>Maps JavaScript API</strong> &amp; <strong>Directions API</strong> enabled) to render the live Google Map with turn-by-turn driving directions. Leave blank to stay in zero-key Demo Mode (Leaflet + OpenStreetMap).
+      </p>
+      <input id="mapKeyInput" type="text" placeholder="AIzaSy..." class="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-500 font-mono" />
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" onclick="clearMapKey()" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">Use Demo Map</button>
+        <button type="button" onclick="closeMapKeyModal()" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">Cancel</button>
+        <button type="button" onclick="applyMapKey()" class="rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 text-xs font-semibold cursor-pointer">Load Google Map</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===================== CONFIG & STATE =====================
+    const API_BASE = (window.location.protocol.startsWith("http") && (window.location.port === "8000" || window.location.hostname !== "localhost"))
+      ? window.location.origin
+      : "http://localhost:8000";
+
+    let state = {
+      token: localStorage.getItem("gmai_token") || "",
+      user: JSON.parse(localStorage.getItem("gmai_user") || "null"),
+      backendOnline: false,
+      currentPlan: null,
+      chatHistory: [],
+      leafletMap: null,
+      leafletLayers: [],
+      googleMap: null,
+      googleDirectionsRenderer: null,
+      googleMapsKey: localStorage.getItem("gmai_browser_maps_key") || "",
+      googleMapsLoaded: false,
+    };
+
+    const OBJECTIVES = [
+      { n: 1, title: "Understand Intelligent Travel Planning Architecture", desc: "Google ADK, Google Maps MCP, FastAPI, Next.js, and PostgreSQL architecture, requirements, and data flow.", skills: ["AI Solution Design", "Generative AI", "Problem Solving", "Critical Thinking"] },
+      { n: 2, title: "Apply AI Agent and Maps Integration Techniques", desc: "Process natural-language requests, extract trip details, retrieve geo data, and generate verified itineraries.", skills: ["LLMs", "Python Programming", "GCP", "Vertex AI", "Cloud Computing", "Deep Learning"] },
+      { n: 3, title: "Analyze and Implement Backend Data Management", desc: "REST APIs, JWT authentication, Pydantic v2 validation, PostgreSQL/SQLite operations, and ownership checks.", skills: ["Prompt Engineering", "NLP", "LLMs", "Critical Thinking"] },
+      { n: 4, title: "Develop an Interactive AI-Based Travel Platform", desc: "Unified web UI combining conversational AI, interactive maps, itineraries, saved trips, and preferences.", skills: ["AI Ethics & Governance", "Machine Learning", "Critical Thinking", "Communication"] },
+      { n: 5, title: "Evaluate Application Performance & Reliability", desc: "Functional, integration, and E2E testing of recommendations, security, refinement, and demo-mode fallback.", skills: ["Automated Testing", "Security Verification", "Demo Transparency", "Reliability"] },
+    ];
+
+    // Offline fallback catalog (used ONLY if HTML file is opened without the FastAPI server)
+    const OFFLINE_ROUTES = {
+      "tirupati|bengaluru": {
+        title: "Tirupati to Bengaluru Road Trip",
+        origin: "Tirupati, Andhra Pradesh",
+        destination: "Bengaluru, Karnataka",
+        distance_km: 250, drive_hours: 5.0, days: 2, budget_inr: 6500, estimated_cost_inr: 6500,
+        mode: "DEMO", is_demo: true, interests: ["temples", "food", "coffee"],
+        budget_breakdown: { fuel_inr: 1850, stay_inr: 2200, food_inr: 1450, tolls_activities_inr: 1000, total_inr: 6500 },
+        stops: [
+          { id: "o1", name: "Sri Venkateswara Temple (Tirumala)", city: "Tirupati", category: "temple", day: 1, time_slot: "06:30 AM", lat: 13.6833, lng: 79.3472, description: "Sacred hilltop darshan to begin the trip.", estimated_cost_inr: 600, rating: 4.9 },
+          { id: "o2", name: "Chittoor Highway Breakfast", city: "Chittoor", category: "food", day: 1, time_slot: "10:15 AM", lat: 13.2172, lng: 79.1003, description: "Andhra idli, pesarattu, and filter coffee stop.", estimated_cost_inr: 400, rating: 4.4 },
+          { id: "o3", name: "Kolar Highway Café Break", city: "Kolar", category: "coffee", day: 1, time_slot: "01:00 PM", lat: 13.1367, lng: 78.1292, description: "Mid-route rest and coffee stop.", estimated_cost_inr: 350, rating: 4.3 },
+          { id: "o4", name: "Cubbon Park & Vidhana Soudha", city: "Bengaluru", category: "scenic", day: 1, time_slot: "04:30 PM", lat: 12.9763, lng: 77.5929, description: "Evening heritage skyline and shaded park walk.", estimated_cost_inr: 150, rating: 4.7 },
+          { id: "o5", name: "VV Puram Food Street", city: "Bengaluru", category: "food", day: 2, time_slot: "07:30 PM", lat: 12.9502, lng: 77.5753, description: "Iconic pure-veg evening street food lane.", estimated_cost_inr: 500, rating: 4.6 },
+          { id: "o6", name: "Lalbagh Botanical Garden", city: "Bengaluru", category: "nature", day: 2, time_slot: "08:00 AM", lat: 12.9507, lng: 77.5848, description: "Morning stroll around the glass house and lake.", estimated_cost_inr: 100, rating: 4.7 },
+          { id: "o7", name: "ISKCON Temple Rajajinagar", city: "Bengaluru", category: "temple", day: 2, time_slot: "11:30 AM", lat: 13.0098, lng: 77.5511, description: "Peaceful hilltop temple in Bengaluru.", estimated_cost_inr: 200, rating: 4.8 },
+        ],
+      },
+      "bengaluru|mysuru": {
+        title: "Bengaluru to Mysuru Heritage Drive",
+        origin: "Bengaluru, Karnataka",
+        destination: "Mysuru, Karnataka",
+        distance_km: 145, drive_hours: 3.0, days: 2, budget_inr: 5500, estimated_cost_inr: 5500,
+        mode: "DEMO", is_demo: true, interests: ["heritage", "food", "scenic"],
+        budget_breakdown: { fuel_inr: 1200, stay_inr: 2100, food_inr: 1300, tolls_activities_inr: 900, total_inr: 5500 },
+        stops: [
+          { id: "m1", name: "Bidadi Thatte Idli Breakfast", city: "Bidadi", category: "food", day: 1, time_slot: "07:30 AM", lat: 12.7975, lng: 77.3863, description: "Famous soft thatte idlis with spicy chutney.", estimated_cost_inr: 300, rating: 4.5 },
+          { id: "m2", name: "Channapatna Wooden Toy Town", city: "Channapatna", category: "heritage", day: 1, time_slot: "09:30 AM", lat: 12.6518, lng: 77.2089, description: "Handcrafted wooden toys by local artisans.", estimated_cost_inr: 450, rating: 4.4 },
+          { id: "m3", name: "Srirangapatna Fort & Temple", city: "Srirangapatna", category: "heritage", day: 1, time_slot: "12:00 PM", lat: 12.4237, lng: 76.6820, description: "Historic island fort and temple complex.", estimated_cost_inr: 250, rating: 4.6 },
+          { id: "m4", name: "Mysore Palace (Amba Vilas)", city: "Mysuru", category: "heritage", day: 1, time_slot: "04:00 PM", lat: 12.3052, lng: 76.6552, description: "Royal palace famous for architecture and lights.", estimated_cost_inr: 300, rating: 4.8 },
+          { id: "m5", name: "Chamundi Hill Viewpoint & Temple", city: "Mysuru", category: "temple", day: 2, time_slot: "07:30 AM", lat: 12.2725, lng: 76.6700, description: "Sunrise drive overlooking Mysuru city.", estimated_cost_inr: 150, rating: 4.7 },
+          { id: "m6", name: "Brindavan Gardens", city: "Mysuru", category: "scenic", day: 2, time_slot: "05:30 PM", lat: 12.4212, lng: 76.5724, description: "Terraced gardens and musical fountain.", estimated_cost_inr: 200, rating: 4.4 },
+        ],
+      },
+    };
+
+    // ===================== HELPERS =====================
+    function toast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 z-50 rounded-xl px-4 py-3 text-xs font-semibold shadow-xl max-w-sm ${isError ? "bg-red-600 text-white" : "bg-slate-900 text-white"}`;
+      el.classList.remove("hidden");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.add("hidden"), 3400);
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function inr(n) {
+      return "₹" + Number(n || 0).toLocaleString("en-IN");
+    }
+
+    function buildGmapsUrl(origin, dest, stops) {
+      const wps = (stops || []).slice(0, 8).map(s => `${Number(s.lat).toFixed(5)},${Number(s.lng).toFixed(5)}`).join("|");
+      return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(dest)}&travelmode=driving${wps ? "&waypoints=" + encodeURIComponent(wps) : ""}`;
+    }
+
+    async function apiFetch(path, options = {}) {
+      const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+      if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
+      const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const d = await res.json(); msg = d.detail || msg; } catch {}
+        throw new Error(msg);
+      }
+      if (res.status === 204) return null;
+      return res.json();
+    }
+
+    // ===================== INITIALIZATION =====================
+    async function init() {
+      renderObjectives();
+      await checkBackendHealth();
+      if (state.token && state.user) {
+        enterApp();
+      }
+    }
+
+    async function checkBackendHealth() {
+      const authStatus = document.getElementById("authApiStatus");
+      const dbBadge = document.getElementById("dbBadge");
+      try {
+        const h = await apiFetch("/api/health");
+        state.backendOnline = true;
+        authStatus.innerHTML = `<span class="h-2 w-2 rounded-full bg-emerald-300"></span> FastAPI Connected (${h.database_engine})`;
+        dbBadge.textContent = `FastAPI ✓ • DB: ${h.database_engine.toUpperCase()} (${h.database_status})`;
+        const modeText = h.mode === "LIVE" ? "LIVE MODE" : "DEMO MODE";
+        document.getElementById("modeBadge").textContent = `● ${modeText}`;
+        if (h.mode === "LIVE") {
+          document.getElementById("modeBadge").className = "hidden sm:inline-flex items-center gap-1.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold";
+          document.getElementById("statusBanner").className = "no-print bg-emerald-50 border-b border-emerald-200 px-4 py-2 text-xs text-emerald-950";
+          document.getElementById("statusBannerText").innerHTML = "<strong>LIVE MODE:</strong> Connected to Google ADK &amp; Google Maps MCP tools.";
+        }
+        try {
+          const pub = await apiFetch("/api/config/public");
+          if (pub.google_maps_browser_api_key && !state.googleMapsKey) {
+            state.googleMapsKey = pub.google_maps_browser_api_key;
+          }
+        } catch {}
+      } catch {
+        state.backendOnline = false;
+        authStatus.innerHTML = `<span class="h-2 w-2 rounded-full bg-amber-300"></span> Offline HTML Demo Ready`;
+        dbBadge.textContent = "Standalone HTML Mode (local storage)";
+      }
+    }
+
+    // ===================== AUTH =====================
+    function switchAuthTab(tab) {
+      const isLogin = tab === "login";
+      document.getElementById("loginForm").classList.toggle("hidden", !isLogin);
+      document.getElementById("registerForm").classList.toggle("hidden", isLogin);
+      document.getElementById("tabLogin").className = `flex-1 py-2 rounded-lg text-sm font-semibold transition ${isLogin ? "tab-active" : "text-slate-600"}`;
+      document.getElementById("tabRegister").className = `flex-1 py-2 rounded-lg text-sm font-semibold transition ${!isLogin ? "tab-active" : "text-slate-600"}`;
+      document.getElementById("authError").classList.add("hidden");
+      document.getElementById("authSuccess").classList.add("hidden");
+    }
+
+    function togglePass(id, btn) {
+      const inp = document.getElementById(id);
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      btn.textContent = show ? "Hide" : "Show";
+    }
+
+    function showAuthErr(msg) {
+      const el = document.getElementById("authError");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      document.getElementById("authError").classList.add("hidden");
+      if (state.backendOnline) {
+        try {
+          const data = await apiFetch("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+          state.token = data.access_token;
+          state.user = data.user;
+          localStorage.setItem("gmai_token", state.token);
+          localStorage.setItem("gmai_user", JSON.stringify(state.user));
+          enterApp();
+        } catch (err) {
+          showAuthErr(err.message);
+        }
+      } else {
+        // Offline standalone HTML fallback
+        state.token = "local-demo-token";
+        state.user = { id: 0, email, full_name: email.split("@")[0], preferred_budget_inr: 6500, preferred_pace: "balanced", dietary_pref: "veg", interests: ["temples", "food", "coffee"] };
+        localStorage.setItem("gmai_token", state.token);
+        localStorage.setItem("gmai_user", JSON.stringify(state.user));
+        toast("Signed in using Offline HTML Demo Mode.");
+        enterApp();
+      }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      const full_name = document.getElementById("regName").value.trim();
+      const email = document.getElementById("regEmail").value.trim();
+      const password = document.getElementById("regPassword").value;
+      document.getElementById("authError").classList.add("hidden");
+      if (state.backendOnline) {
+        try {
+          const data = await apiFetch("/api/auth/register", { method: "POST", body: JSON.stringify({ full_name, email, password }) });
+          state.token = data.access_token;
+          state.user = data.user;
+          localStorage.setItem("gmai_token", state.token);
+          localStorage.setItem("gmai_user", JSON.stringify(state.user));
+          enterApp();
+          toast(`Welcome, ${data.user.full_name}! Account created.`);
+        } catch (err) {
+          showAuthErr(err.message);
+        }
+      } else {
+        state.token = "local-demo-token";
+        state.user = { id: 0, email, full_name, preferred_budget_inr: 8000, preferred_pace: "balanced", dietary_pref: "any", interests: ["scenic", "food"] };
+        localStorage.setItem("gmai_token", state.token);
+        localStorage.setItem("gmai_user", JSON.stringify(state.user));
+        enterApp();
+        toast("Account created in Offline HTML Demo Mode.");
+      }
+    }
+
+    function quickDemoLogin() {
+      switchAuthTab("login");
+      document.getElementById("loginEmail").value = "demo@googlemapsai.in";
+      document.getElementById("loginPassword").value = "DemoPass@123";
+      document.getElementById("loginForm").dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    }
+
+    function handleLogout() {
+      state.token = "";
+      state.user = null;
+      localStorage.removeItem("gmai_token");
+      localStorage.removeItem("gmai_user");
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("authView").classList.remove("hidden");
+    }
+
+    function enterApp() {
+      document.getElementById("authView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      document.getElementById("userGreeting").textContent = state.user?.full_name || "Traveler";
+      fillPreferencesForm();
+      showTab("planner");
+      if (!state.currentPlan) {
+        generateTrip();
+      } else {
+        renderPlan(state.currentPlan);
+      }
+    }
+
+    // ===================== TABS =====================
+    function showTab(name) {
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+      document.getElementById(`tab-${name}`).classList.remove("hidden");
+      document.querySelectorAll(".nav-btn").forEach(b => {
+        const active = b.dataset.nav === name;
+        b.classList.toggle("tab-active", active);
+        b.classList.toggle("text-slate-600", !active);
+      });
+      if (name === "planner" && state.leafletMap) {
+        setTimeout(() => state.leafletMap.invalidateSize(), 120);
+      }
+      if (name === "trips") loadSavedTrips();
+      if (name === "favorites") loadFavorites();
+      if (name === "preferences") fillPreferencesForm();
+    }
+
+    // ===================== AI PLANNER =====================
+    function applyPreset(origin, dest, days, budget) {
+      document.getElementById("inputOrigin").value = origin;
+      document.getElementById("inputDest").value = dest;
+      document.getElementById("inputDays").value = days;
+      document.getElementById("inputBudget").value = budget;
+      document.getElementById("nlPrompt").value = `Plan a ${days}-day road trip from ${origin.split(",")[0]} to ${dest.split(",")[0]} under ₹${budget}`;
+      generateTrip();
+    }
+
+    function getSelectedInterests() {
+      return Array.from(document.querySelectorAll("#interestChips input:checked")).map(i => i.value);
+    }
+
+    function buildOfflinePlan(origin, dest, days, budget) {
+      const k = `${origin.toLowerCase().split(",")[0].trim()}|${dest.toLowerCase().split(",")[0].trim()}`;
+      const base = JSON.parse(JSON.stringify(OFFLINE_ROUTES[k] || OFFLINE_ROUTES["tirupati|bengaluru"]));
+      if (!OFFLINE_ROUTES[k]) {
+        base.title = `${origin.split(",")[0]} to ${dest.split(",")[0]} Road Trip (Offline Demo)`;
+        base.origin = origin;
+        base.destination = dest;
+      }
+      base.days = days || base.days;
+      base.budget_inr = budget || base.budget_inr;
+      base.itinerary = [];
+      const perDay = Math.max(1, Math.ceil(base.stops.length / base.days));
+      for (let d = 1; d <= base.days; d++) {
+        const stops = d < base.days ? base.stops.slice((d - 1) * perDay, d * perDay) : base.stops.slice((d - 1) * perDay);
+        stops.forEach(s => s.day = d);
+        base.itinerary.push({ day: d, theme: d === 1 ? "Departure & Highway Highlights" : "Local Exploration & Culture", stops, day_cost_inr: stops.reduce((a, b) => a + b.estimated_cost_inr, 0) });
+      }
+      base.google_maps_url = buildGmapsUrl(base.origin, base.destination, base.stops);
+      base.assistant_summary = `Planned ${base.days}-day road trip from ${base.origin} to ${base.destination} (~${base.distance_km} km, est. ${inr(base.estimated_cost_inr)}).`;
+      base.agent_trace = [
+        { agent: "OfflineDemoParser", action: `Generated ${base.stops.length} stops for ${base.origin} → ${base.destination}`, status: "completed" },
+      ];
+      return base;
+    }
+
+    async function generateTrip() {
+      const prompt = document.getElementById("nlPrompt").value.trim();
+      const origin = document.getElementById("inputOrigin").value.trim();
+      const destination = document.getElementById("inputDest").value.trim();
+      const days = Number(document.getElementById("inputDays").value) || 2;
+      const budget_inr = Number(document.getElementById("inputBudget").value) || 6500;
+      const interests = getSelectedInterests();
+      const btn = document.getElementById("generateBtn");
+      btn.disabled = true;
+      btn.textContent = "Planning Route with AI...";
+
+      try {
+        let plan;
+        if (state.backendOnline) {
+          plan = await apiFetch("/api/planner/generate", {
+            method: "POST",
+            body: JSON.stringify({ prompt, origin: prompt ? null : origin, destination: prompt ? null : destination, days: prompt ? null : days, budget_inr: prompt ? null : budget_inr, interests }),
+          });
+          // Sync form inputs back with parsed NL values
+          document.getElementById("inputOrigin").value = plan.origin;
+          document.getElementById("inputDest").value = plan.destination;
+          document.getElementById("inputDays").value = plan.days;
+          document.getElementById("inputBudget").value = plan.budget_inr;
+        } else {
+          plan = buildOfflinePlan(origin, destination, days, budget_inr);
+        }
+        state.currentPlan = plan;
+        state.chatHistory = [
+          { role: "user", text: prompt || `Plan a ${days}-day road trip from ${origin} to ${destination} under ${inr(budget_inr)}.` },
+          { role: "assistant", text: plan.assistant_summary },
+        ];
+        renderPlan(plan);
+        renderChat();
+      } catch (err) {
+        toast(`Could not generate trip: ${err.message}`, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Generate AI Road Trip Itinerary";
+      }
+    }
+
+    async function handleChatSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById("chatInput");
+      const msg = input.value.trim();
+      if (!msg) return;
+      input.value = "";
+      await sendRefinement(msg);
+    }
+
+    async function sendRefinement(message) {
+      if (!state.currentPlan) {
+        toast("Generate a road trip first!", true);
+        return;
+      }
+      state.chatHistory.push({ role: "user", text: message });
+      renderChat();
+
+      try {
+        let updated;
+        if (state.backendOnline) {
+          updated = await apiFetch("/api/planner/refine", {
+            method: "POST",
+            body: JSON.stringify({ message, current_plan: state.currentPlan }),
+          });
+        } else {
+          updated = JSON.parse(JSON.stringify(state.currentPlan));
+          const last = updated.stops[updated.stops.length - 1] || { lat: 12.97, lng: 77.59 };
+          updated.stops.push({ id: "off-" + Date.now(), name: `Added Stop: ${message.slice(0, 32)}`, city: updated.destination.split(",")[0], category: "food", day: updated.days, time_slot: "04:00 PM", lat: last.lat + 0.015, lng: last.lng + 0.012, description: "Added offline via conversational refinement.", estimated_cost_inr: 350, rating: 4.5 });
+          updated.estimated_cost_inr += 350;
+          updated.itinerary[updated.itinerary.length - 1].stops.push(updated.stops[updated.stops.length - 1]);
+          updated.assistant_summary = `Added "${message}" stop (+₹350) in Offline Demo Mode.`;
+          updated.google_maps_url = buildGmapsUrl(updated.origin, updated.destination, updated.stops);
+        }
+        state.currentPlan = updated;
+        state.chatHistory.push({ role: "assistant", text: updated.assistant_summary });
+        renderPlan(updated);
+        renderChat();
+        toast("Itinerary & route map updated!");
+      } catch (err) {
+        toast(`Refinement failed: ${err.message}`, true);
+      }
+    }
+
+    function renderChat() {
+      const box = document.getElementById("chatMessages");
+      box.innerHTML = state.chatHistory.map(m =>
+        `<div class="rounded-xl p-2.5 ${m.role === "user" ? "bg-blue-600 text-white ml-6" : "bg-slate-100 text-slate-800 mr-4"}">${escapeHtml(m.text)}</div>`
+      ).join("");
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function renderPlan(plan) {
+      document.getElementById("routeTitle").textContent = plan.title;
+      document.getElementById("routeSubtitle").textContent = `${plan.origin} → ${plan.destination}`;
+      document.getElementById("statDistance").textContent = `~${plan.distance_km} km`;
+      document.getElementById("statHours").textContent = `~${plan.drive_hours} hrs`;
+      document.getElementById("statDaysStops").textContent = `${plan.days}d • ${plan.stops.length} stops`;
+      document.getElementById("statCost").textContent = inr(plan.estimated_cost_inr);
+      document.getElementById("openGoogleMapsLink").href = plan.google_maps_url || buildGmapsUrl(plan.origin, plan.destination, plan.stops);
+
+      // Budget bar
+      const bb = plan.budget_breakdown || { fuel_inr: 0, stay_inr: 0, food_inr: 0, tolls_activities_inr: 0, total_inr: 1 };
+      const tot = Math.max(1, bb.total_inr || 1);
+      const parts = [
+        { label: "Fuel", val: bb.fuel_inr || 0, color: "bg-blue-500" },
+        { label: "Stay", val: bb.stay_inr || 0, color: "bg-indigo-500" },
+        { label: "Food", val: bb.food_inr || 0, color: "bg-emerald-500" },
+        { label: "Tolls & Stops", val: bb.tolls_activities_inr || 0, color: "bg-amber-500" },
+      ];
+      document.getElementById("budgetBar").innerHTML = parts.map(p => `<div class="${p.color}" style="width:${(p.val / tot) * 100}%"></div>`).join("");
+      document.getElementById("budgetLegend").innerHTML = parts.map(p => `<span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full ${p.color}"></span>${p.label}: <strong>${inr(p.val)}</strong></span>`).join("");
+
+      // Trace
+      document.getElementById("agentTrace").innerHTML = (plan.agent_trace || []).map(t =>
+        `<div class="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 border border-slate-100"><span class="font-bold text-emerald-600">✓</span><div><span class="font-bold text-slate-900">${escapeHtml(t.agent)}:</span> <span class="text-slate-600">${escapeHtml(t.action)}</span></div></div>`
+      ).join("");
+
+      // Itinerary cards
+      const catColor = { temple: "bg-orange-100 text-orange-800", food: "bg-emerald-100 text-emerald-800", coffee: "bg-amber-100 text-amber-800", heritage: "bg-purple-100 text-purple-800", scenic: "bg-sky-100 text-sky-800", nature: "bg-green-100 text-green-800", beach: "bg-cyan-100 text-cyan-800" };
+      let globalIdx = 0;
+      document.getElementById("itineraryList").innerHTML = (plan.itinerary || []).map(day => `
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+          <div class="bg-slate-50 border-b border-slate-200 px-5 py-3 flex items-center justify-between">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-blue-600">Day ${day.day}</span>
+              <h3 class="text-sm font-extrabold text-slate-900">${escapeHtml(day.theme)}</h3>
+            </div>
+            <span class="text-xs font-bold text-slate-600">${inr(day.day_cost_inr)} stops</span>
+          </div>
+          <div class="divide-y divide-slate-100">
+            ${(day.stops || []).length === 0 ? `<div class="p-4 text-xs text-slate-500">Flexible day for relaxation or add stops via AI chat.</div>` : ""}
+            ${(day.stops || []).map(stop => {
+              const num = ++globalIdx;
+              const badge = catColor[stop.category] || "bg-slate-100 text-slate-700";
+              return `
+              <div class="p-4 flex items-start gap-3 hover:bg-slate-50/70 transition">
+                <button type="button" onclick="focusStop(${stop.lat}, ${stop.lng}, '${escapeHtml(stop.name).replace(/'/g, "\\'")}')" title="Focus on map"
+                  class="shrink-0 h-8 w-8 rounded-full bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center shadow-xs cursor-pointer hover:scale-105 transition">${num}</button>
+                <div class="flex-1 min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-sm font-bold text-slate-900">${escapeHtml(stop.name)}</span>
+                    <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${badge}">${escapeHtml(stop.category)}</span>
+                    <span class="text-[11px] text-amber-600 font-semibold">★ ${Number(stop.rating || 4.5).toFixed(1)}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(stop.time_slot)} • ${escapeHtml(stop.city)} • Est. ${inr(stop.estimated_cost_inr)}</div>
+                  <p class="text-xs text-slate-600 mt-1">${escapeHtml(stop.description)}</p>
+                  <div class="mt-2 flex flex-wrap gap-2 no-print">
+                    <button type="button" onclick="focusStop(${stop.lat}, ${stop.lng}, '${escapeHtml(stop.name).replace(/'/g, "\\'")}')" class="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer">Show on Map</button>
+                    <button type="button" onclick='addFavoriteStop(${JSON.stringify(stop).replace(/'/g, "&#39;")})' class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">♡ Save Favorite</button>
+                    <button type="button" onclick="removeStopByName('${escapeHtml(stop.name).replace(/'/g, "\\'")}')" class="text-[11px] font-semibold text-slate-400 hover:text-red-600 cursor-pointer">Remove</button>
+                  </div>
+                </div>
+              </div>`;
+            }).join("")}
+          </div>
+        </div>
+      `).join("");
+
+      renderMap(plan);
+    }
+
+    function removeStopByName(name) {
+      sendRefinement(`Remove ${name}`);
+    }
+
+    // ===================== DUAL-ENGINE MAP (GOOGLE MAPS + LEAFLET + SVG FALLBACK) =====================
+    function openMapKeyModal() {
+      document.getElementById("mapKeyInput").value = state.googleMapsKey;
+      document.getElementById("mapKeyModal").classList.remove("hidden");
+    }
+    function closeMapKeyModal() {
+      document.getElementById("mapKeyModal").classList.add("hidden");
+    }
+    function clearMapKey() {
+      state.googleMapsKey = "";
+      localStorage.removeItem("gmai_browser_maps_key");
+      closeMapKeyModal();
+      if (state.currentPlan) renderMap(state.currentPlan);
+      toast("Switched back to Demo Route Map (Leaflet/OSM).");
+    }
+    function applyMapKey() {
+      const key = document.getElementById("mapKeyInput").value.trim();
+      if (!key) return clearMapKey();
+      state.googleMapsKey = key;
+      localStorage.setItem("gmai_browser_maps_key", key);
+      closeMapKeyModal();
+      loadGoogleMapsScript(key);
+    }
+
+    function loadGoogleMapsScript(apiKey) {
+      if (window.google && window.google.maps) {
+        state.googleMapsLoaded = true;
+        if (state.currentPlan) renderMap(state.currentPlan);
+        return;
+      }
+      const existing = document.getElementById("gmaps-script");
+      if (existing) existing.remove();
+      const s = document.createElement("script");
+      s.id = "gmaps-script";
+      s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}`;
+      s.async = true;
+      s.onload = () => {
+        state.googleMapsLoaded = true;
+        toast("Google Maps JavaScript API loaded!");
+        if (state.currentPlan) renderMap(state.currentPlan);
+      };
+      s.onerror = () => {
+        toast("Google Maps API key failed to load; keeping Demo Route Map.", true);
+      };
+      document.head.appendChild(s);
+    }
+
+    function renderMap(plan) {
+      const stops = plan.stops || [];
+      if (!stops.length) return;
+
+      const googleDiv = document.getElementById("googleMap");
+      const leafletDiv = document.getElementById("leafletMap");
+      const svgDiv = document.getElementById("svgMapFallback");
+      const badge = document.getElementById("mapEngineBadge");
+
+      // Engine 1: Real Google Maps JS API if key configured and loaded
+      if (state.googleMapsKey && !state.googleMapsLoaded && !document.getElementById("gmaps-script")) {
+        loadGoogleMapsScript(state.googleMapsKey);
+      }
+      if (state.googleMapsLoaded && window.google && window.google.maps) {
+        leafletDiv.classList.add("hidden");
+        svgDiv.classList.add("hidden");
+        googleDiv.classList.remove("hidden");
+        badge.textContent = "Google Maps JS API (Live)";
+        badge.className = "text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200";
+        renderGoogleMap(plan);
+        return;
+      }
+
+      // Engine 2: Interactive Leaflet + OpenStreetMap Route Map (Demo Mode default)
+      if (window.L) {
+        googleDiv.classList.add("hidden");
+        svgDiv.classList.add("hidden");
+        leafletDiv.classList.remove("hidden");
+        badge.textContent = "Interactive Route Map (Demo Mode)";
+        badge.className = "text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-100";
+        renderLeafletMap(plan);
+        return;
+      }
+
+      // Engine 3: Built-in SVG Route Diagram fallback (works 100% offline with zero CDN!)
+      googleDiv.classList.add("hidden");
+      leafletDiv.classList.add("hidden");
+      svgDiv.classList.remove("hidden");
+      badge.textContent = "Offline Route Diagram";
+      renderSvgFallback(plan);
+    }
+
+    function renderGoogleMap(plan) {
+      const stops = plan.stops;
+      const gDiv = document.getElementById("googleMap");
+      if (!state.googleMap) {
+        state.googleMap = new google.maps.Map(gDiv, {
+          zoom: 8,
+          center: { lat: stops[0].lat, lng: stops[0].lng },
+          mapTypeControl: false,
+          streetViewControl: false,
+        });
+        state.googleDirectionsRenderer = new google.maps.DirectionsRenderer({
+          map: state.googleMap,
+          suppressMarkers: true,
+          polylineOptions: { strokeColor: "#1a73e8", strokeWeight: 5 },
+        });
+      }
+
+      const directionsService = new google.maps.DirectionsService();
+      const waypoints = stops.slice(1, -1).slice(0, 8).map(s => ({
+        location: { lat: s.lat, lng: s.lng },
+        stopover: true,
+      }));
+      directionsService.route({
+        origin: { lat: stops[0].lat, lng: stops[0].lng },
+        destination: { lat: stops[stops.length - 1].lat, lng: stops[stops.length - 1].lng },
+        waypoints,
+        travelMode: google.maps.TravelMode.DRIVING,
+      }, (result, status) => {
+        if (status === "OK") {
+          state.googleDirectionsRenderer.setDirections(result);
+        }
+      });
+
+      const bounds = new google.maps.LatLngBounds();
+      const info = new google.maps.InfoWindow();
+      stops.forEach((s, idx) => {
+        const pos = { lat: s.lat, lng: s.lng };
+        bounds.extend(pos);
+        const marker = new google.maps.Marker({
+          position: pos,
+          map: state.googleMap,
+          label: { text: String(idx + 1), color: "#fff", fontWeight: "700" },
+          title: s.name,
+        });
+        marker.addListener("click", () => {
+          info.setContent(`<strong>${escapeHtml(s.name)}</strong><br/>Day ${s.day} • ${escapeHtml(s.time_slot)}<br/>${escapeHtml(s.description)}`);
+          info.open(state.googleMap, marker);
+        });
+      });
+      state.googleMap.fitBounds(bounds);
+    }
+
+    function renderLeafletMap(plan) {
+      const stops = plan.stops;
+      if (!state.leafletMap) {
+        state.leafletMap = L.map("leafletMap").setView([stops[0].lat, stops[0].lng], 8);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "&copy; OpenStreetMap contributors",
+          maxZoom: 18,
+        }).addTo(state.leafletMap);
+      }
+
+      state.leafletLayers.forEach(l => state.leafletMap.removeLayer(l));
+      state.leafletLayers = [];
+
+      const latlngs = stops.map(s => [s.lat, s.lng]);
+      const line = L.polyline(latlngs, { color: "#1a73e8", weight: 5, opacity: 0.85, dashArray: "10, 6" }).addTo(state.leafletMap);
+      state.leafletLayers.push(line);
+
+      stops.forEach((s, idx) => {
+        const cls = idx === 0 ? "start" : idx === stops.length - 1 ? "end" : "";
+        const icon = L.divIcon({
+          className: `custom-marker ${cls}`,
+          html: `${idx + 1}`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15],
+        });
+        const marker = L.marker([s.lat, s.lng], { icon })
+          .bindPopup(`<b>${idx + 1}. ${escapeHtml(s.name)}</b><br/>Day ${s.day} • ${escapeHtml(s.time_slot)}<br/>${escapeHtml(s.city)} • Est. ${inr(s.estimated_cost_inr)}`)
+          .addTo(state.leafletMap);
+        state.leafletLayers.push(marker);
+      });
+
+      const bounds = L.latLngBounds(latlngs);
+      state.leafletMap.fitBounds(bounds, { padding: [38, 38] });
+      setTimeout(() => state.leafletMap.invalidateSize(), 100);
+    }
+
+    function renderSvgFallback(plan) {
+      const stops = plan.stops;
+      const w = 780, h = 360, pad = 55;
+      const lats = stops.map(s => s.lat), lngs = stops.map(s => s.lng);
+      const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+      const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+      const x = lng => pad + ((lng - minLng) / Math.max(0.01, maxLng - minLng)) * (w - pad * 2);
+      const y = lat => h - pad - ((lat - minLat) / Math.max(0.01, maxLat - minLat)) * (h - pad * 2);
+      const pts = stops.map(s => `${x(s.lng).toFixed(1)},${y(s.lat).toFixed(1)}`).join(" ");
+      document.getElementById("svgMapFallback").innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-full">
+          <polyline fill="none" stroke="#38bdf8" stroke-width="5" stroke-dasharray="10,6" points="${pts}" />
+          ${stops.map((s, i) => `
+            <g transform="translate(${x(s.lng)}, ${y(s.lat)})">
+              <circle r="13" fill="${i === 0 ? "#10b981" : i === stops.length - 1 ? "#ef4444" : "#2563eb"}" stroke="#fff" stroke-width="2.5" />
+              <text text-anchor="middle" dy="4" font-size="11" font-weight="bold" fill="#fff">${i + 1}</text>
+              <text text-anchor="middle" dy="-19" font-size="10" fill="#e2e8f0">${escapeHtml(s.city)}</text>
+            </g>`).join("")}
+        </svg>`;
+    }
+
+    function focusStop(lat, lng, name) {
+      if (state.googleMapsLoaded && state.googleMap) {
+        state.googleMap.panTo({ lat, lng });
+        state.googleMap.setZoom(13);
+      } else if (state.leafletMap) {
+        state.leafletMap.flyTo([lat, lng], 13, { duration: 0.7 });
+      }
+      toast(`Focused on ${name}`);
+      document.getElementById("mapContainer").scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    // ===================== SAVED TRIPS CRUD =====================
+    async function saveCurrentTrip() {
+      const p = state.currentPlan;
+      if (!p) return toast("Generate a trip first!", true);
+      if (state.backendOnline && state.token && state.token !== "local-demo-token") {
+        try {
+          await apiFetch("/api/trips", {
+            method: "POST",
+            body: JSON.stringify({
+              title: p.title, origin: p.origin, destination: p.destination,
+              days: p.days, budget_inr: p.budget_inr, estimated_cost_inr: p.estimated_cost_inr,
+              distance_km: p.distance_km, drive_hours: p.drive_hours, mode: p.mode || "DEMO",
+              notes: `Saved on ${new Date().toLocaleDateString("en-IN")}`,
+              interests: p.interests || [], budget_breakdown: p.budget_breakdown || {},
+              stops: p.stops || [], itinerary: p.itinerary || [], chat_history: state.chatHistory || [],
+            }),
+          });
+          toast("Trip saved securely to your account!");
+        } catch (err) {
+          toast(`Save failed: ${err.message}`, true);
+        }
+      } else {
+        const list = JSON.parse(localStorage.getItem("gmai_offline_trips") || "[]");
+        list.unshift({ ...p, id: Date.now(), created_at: new Date().toISOString() });
+        localStorage.setItem("gmai_offline_trips", JSON.stringify(list));
+        toast("Trip saved locally (Offline HTML Mode).");
+      }
+    }
+
+    async function loadSavedTrips() {
+      const grid = document.getElementById("savedTripsGrid");
+      let trips = [];
+      if (state.backendOnline && state.token && state.token !== "local-demo-token") {
+        try { trips = await apiFetch("/api/trips"); } catch (e) { grid.innerHTML = `<p class="text-sm text-red-600">${escapeHtml(e.message)}</p>`; return; }
+      } else {
+        trips = JSON.parse(localStorage.getItem("gmai_offline_trips") || "[]");
+      }
+      if (!trips.length) {
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">No saved trips yet. Generate a road trip and click <strong>Save Trip</strong>!</div>`;
+        return;
+      }
+      grid.innerHTML = trips.map(t => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">${escapeHtml(t.mode || "DEMO")}</span>
+              <span class="text-xs text-slate-500">${t.days} days • ~${t.distance_km} km</span>
+            </div>
+            <h3 class="font-extrabold text-slate-900">${escapeHtml(t.title)}</h3>
+            <p class="text-xs text-slate-500 mt-1">${escapeHtml(t.origin)} → ${escapeHtml(t.destination)}</p>
+            <p class="text-xs font-bold text-emerald-700 mt-2">Est. ${inr(t.estimated_cost_inr)} • ${(t.stops || []).length} stops</p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+            <button type="button" onclick='loadTripIntoPlanner(${JSON.stringify(t).replace(/'/g, "&#39;")})' class="rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 text-xs font-semibold cursor-pointer">Open on Map</button>
+            <button type="button" onclick="deleteTrip(${t.id})" class="rounded-lg border border-red-200 text-red-600 hover:bg-red-50 px-3 py-1.5 text-xs font-semibold cursor-pointer">Delete</button>
+          </div>
+        </div>`).join("");
+    }
+
+    function loadTripIntoPlanner(trip) {
+      state.currentPlan = trip;
+      state.chatHistory = trip.chat_history || [{ role: "assistant", text: `Loaded saved trip: ${trip.title}` }];
+      showTab("planner");
+      renderPlan(trip);
+      renderChat();
+      toast(`Loaded "${trip.title}"`);
+    }
+
+    async function deleteTrip(id) {
+      if (state.backendOnline && state.token && state.token !== "local-demo-token") {
+        try {
+          await apiFetch(`/api/trips/${id}`, { method: "DELETE" });
+          toast("Trip deleted.");
+          loadSavedTrips();
+        } catch (err) { toast(err.message, true); }
+      } else {
+        const list = JSON.parse(localStorage.getItem("gmai_offline_trips") || "[]").filter(t => t.id !== id);
+        localStorage.setItem("gmai_offline_trips", JSON.stringify(list));
+        loadSavedTrips();
+        toast("Trip removed.");
+      }
+    }
+
+    // ===================== FAVORITES =====================
+    async function addFavoriteStop(stop) {
+      if (state.backendOnline && state.token && state.token !== "local-demo-token") {
+        try {
+          await apiFetch("/api/favorites", {
+            method: "POST",
+            body: JSON.stringify({ name: stop.name, city: stop.city, category: stop.category, lat: stop.lat, lng: stop.lng, rating: stop.rating || 4.5, notes: stop.description || "" }),
+          });
+          toast(`Saved "${stop.name}" to favorites!`);
+        } catch (err) { toast(err.message, true); }
+      } else {
+        const favs = JSON.parse(localStorage.getItem("gmai_offline_favs") || "[]");
+        favs.unshift({ ...stop, id: Date.now() });
+        localStorage.setItem("gmai_offline_favs", JSON.stringify(favs));
+        toast(`Saved "${stop.name}" locally!`);
+      }
+    }
+
+    async function loadFavorites() {
+      const grid = document.getElementById("favoritesGrid");
+      let favs = [];
+      if (state.backendOnline && state.token && state.token !== "local-demo-token") {
+        try { favs = await apiFetch("/api/favorites"); } catch (e) { grid.innerHTML = `<p class="text-sm text-red-600">${escapeHtml(e.message)}</p>`; return; }
+      } else {
+        favs = JSON.parse(localStorage.getItem("gmai_offline_favs") || "[]");
+      }
+      if (!favs.length) {
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">No favorite places yet. Click <strong>♡ Save Favorite</strong> on any stop!</div>`;
+        return;
+      }
+      grid.innerHTML = favs.map(f => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between text-[11px] mb-1">
+              <span class="uppercase font-bold text-blue-600">${escapeHtml(f.category)}</span>
+              <span class="font-semibold text-amber-600">★ ${Number(f.rating || 4.5).toFixed(1)}</span>
+            </div>
+            <h3 class="font-bold text-sm text-slate-900">${escapeHtml(f.name)}</h3>
+            <p class="text-xs text-slate-500">${escapeHtml(f.city)}</p>
+            <p class="text-xs text-slate-600 mt-2">${escapeHtml(f.notes || "")}</p>
+          </div>
+          <div class="mt-3 pt-2 border-t border-slate-100 flex justify-between">
+            <a href="https://www.google.com/maps/search/?api=1&query=${f.lat},${f.lng}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-emerald-700 hover:underline">Google Maps ↗</a>
+            <button type="button" onclick="deleteFavorite(${f.id})" class="text-xs font-semibold text-red-600 hover:underline cursor-pointer">Remove</button>
+          </div>
+        </div>`).join("");
+    }
+
+    async function deleteFavorite(id) {
+      if (state.backendOnline && state.token && state.token !== "local-demo-token") {
+        await apiFetch(`/api/favorites/${id}`, { method: "DELETE" });
+      } else {
+        const favs = JSON.parse(localStorage.getItem("gmai_offline_favs") || "[]").filter(f => f.id !== id);
+        localStorage.setItem("gmai_offline_favs", JSON.stringify(favs));
+      }
+      loadFavorites();
+      toast("Removed favorite.");
+    }
+
+    // ===================== PREFERENCES =====================
+    function fillPreferencesForm() {
+      if (!state.user) return;
+      document.getElementById("prefName").value = state.user.full_name || "";
+      document.getElementById("prefBudget").value = state.user.preferred_budget_inr || 8000;
+      document.getElementById("prefPace").value = state.user.preferred_pace || "balanced";
+      document.getElementById("prefDiet").value = state.user.dietary_pref || "any";
+      document.getElementById("prefInterests").value = (state.user.interests || []).join(", ");
+    }
+
+    async function savePreferences(e) {
+      e.preventDefault();
+      const payload = {
+        full_name: document.getElementById("prefName").value.trim(),
+        preferred_budget_inr: Number(document.getElementById("prefBudget").value) || 8000,
+        preferred_pace: document.getElementById("prefPace").value,
+        dietary_pref: document.getElementById("prefDiet").value,
+        interests: document.getElementById("prefInterests").value.split(",").map(s => s.trim()).filter(Boolean),
+      };
+      if (state.backendOnline && state.token && state.token !== "local-demo-token") {
+        try {
+          state.user = await apiFetch("/api/auth/preferences", { method: "PUT", body: JSON.stringify(payload) });
+          localStorage.setItem("gmai_user", JSON.stringify(state.user));
+          document.getElementById("userGreeting").textContent = state.user.full_name;
+          toast("Preferences saved to database!");
+        } catch (err) { toast(err.message, true); }
+      } else {
+        state.user = { ...state.user, ...payload };
+        localStorage.setItem("gmai_user", JSON.stringify(state.user));
+        document.getElementById("userGreeting").textContent = state.user.full_name;
+        toast("Preferences saved locally!");
+      }
+    }
+
+    // ===================== OBJECTIVES =====================
+    function renderObjectives() {
+      document.getElementById("objectivesGrid").innerHTML = OBJECTIVES.map(o => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
+          <div>
+            <span class="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 mb-2">Objective ${o.n}</span>
+            <h3 class="text-sm font-extrabold text-slate-900">${escapeHtml(o.title)}</h3>
+            <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">${escapeHtml(o.desc)}</p>
+          </div>
+          <div class="mt-4 flex flex-wrap gap-1.5">
+            ${o.skills.map(s => `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">${escapeHtml(s)}</span>`).join("")}
+          </div>
+        </div>`).join("");
+    }
+
+    init();
+  </script>
+</body>
+</html>
